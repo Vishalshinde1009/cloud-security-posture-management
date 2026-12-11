@@ -11,11 +11,64 @@ from app.models.compliance import ComplianceControl
 logger = logging.getLogger("cspm.seed")
 
 
+def _seed_development_users(db: Session, role_objs: dict):
+    admin_user = db.query(User).filter(User.email == settings.INITIAL_ADMIN_EMAIL).first()
+    if not admin_user:
+        admin_user = User(
+            id=uuid.uuid4(),
+            username="admin",
+            email=settings.INITIAL_ADMIN_EMAIL,
+            password_hash=get_password_hash(settings.INITIAL_ADMIN_PASSWORD),
+            is_active=True,
+        )
+        admin_user.roles.append(role_objs["ADMIN"])
+        db.add(admin_user)
+        db.flush()
+        logger.info(f"Created default admin user: {settings.INITIAL_ADMIN_EMAIL}")
+    else:
+        if role_objs["ADMIN"] not in admin_user.roles:
+            admin_user.roles.append(role_objs["ADMIN"])
+
+    analyst_user = db.query(User).filter(User.username == "analyst").first()
+    if not analyst_user:
+        analyst_user = User(
+            id=uuid.uuid4(),
+            username="analyst",
+            email="analyst@cspm-security.local",
+            password_hash=get_password_hash("AnalystPass123!"),
+            is_active=True,
+        )
+        analyst_user.roles.append(role_objs["SECURITY_ANALYST"])
+        db.add(analyst_user)
+        db.flush()
+        logger.info("Created default analyst user: analyst@cspm-security.local")
+    else:
+        if role_objs["SECURITY_ANALYST"] not in analyst_user.roles:
+            analyst_user.roles.append(role_objs["SECURITY_ANALYST"])
+
+    viewer_user = db.query(User).filter(User.username == "viewer").first()
+    if not viewer_user:
+        viewer_user = User(
+            id=uuid.uuid4(),
+            username="viewer",
+            email="viewer@cspm-security.local",
+            password_hash=get_password_hash("ViewerPass123!"),
+            is_active=True,
+        )
+        viewer_user.roles.append(role_objs["VIEWER"])
+        db.add(viewer_user)
+        db.flush()
+        logger.info("Created default viewer user: viewer@cspm-security.local")
+    else:
+        if role_objs["VIEWER"] not in viewer_user.roles:
+            viewer_user.roles.append(role_objs["VIEWER"])
+
+
 def seed_database(db: Session = None):
     """
     Populates initial safe non-sensitive development data:
     - Default RBAC Roles & Permissions
-    - Initial Admin User (from settings)
+    - Demo users only in development and test environments
     - Sample Security Rules catalog
     - Sample CIS Benchmark Compliance Controls
     """
@@ -86,57 +139,8 @@ def seed_database(db: Session = None):
             role.description = role_desc
             role_objs[role_name] = role
 
-        # 3. Seed Default Users (Admin, Analyst, Viewer)
-        admin_user = db.query(User).filter(User.email == settings.INITIAL_ADMIN_EMAIL).first()
-        if not admin_user:
-            admin_user = User(
-                id=uuid.uuid4(),
-                username="admin",
-                email=settings.INITIAL_ADMIN_EMAIL,
-                password_hash=get_password_hash(settings.INITIAL_ADMIN_PASSWORD),
-                is_active=True,
-            )
-            admin_user.roles.append(role_objs["ADMIN"])
-            db.add(admin_user)
-            db.flush()
-            logger.info(f"Created default admin user: {settings.INITIAL_ADMIN_EMAIL}")
-        else:
-            if role_objs["ADMIN"] not in admin_user.roles:
-                admin_user.roles.append(role_objs["ADMIN"])
-
-        analyst_user = db.query(User).filter(User.username == "analyst").first()
-        if not analyst_user:
-            analyst_user = User(
-                id=uuid.uuid4(),
-                username="analyst",
-                email="analyst@cspm-security.local",
-                password_hash=get_password_hash("AnalystPass123!"),
-                is_active=True,
-            )
-            analyst_user.roles.append(role_objs["SECURITY_ANALYST"])
-            db.add(analyst_user)
-            db.flush()
-            logger.info("Created default analyst user: analyst@cspm-security.local")
-        else:
-            if role_objs["SECURITY_ANALYST"] not in analyst_user.roles:
-                analyst_user.roles.append(role_objs["SECURITY_ANALYST"])
-
-        viewer_user = db.query(User).filter(User.username == "viewer").first()
-        if not viewer_user:
-            viewer_user = User(
-                id=uuid.uuid4(),
-                username="viewer",
-                email="viewer@cspm-security.local",
-                password_hash=get_password_hash("ViewerPass123!"),
-                is_active=True,
-            )
-            viewer_user.roles.append(role_objs["VIEWER"])
-            db.add(viewer_user)
-            db.flush()
-            logger.info("Created default viewer user: viewer@cspm-security.local")
-        else:
-            if role_objs["VIEWER"] not in viewer_user.roles:
-                viewer_user.roles.append(role_objs["VIEWER"])
+        if settings.ENVIRONMENT.strip().lower() in {"development", "test"}:
+            _seed_development_users(db, role_objs)
 
         # 4. Seed Standard Sample Security Rules
         sample_rules = [

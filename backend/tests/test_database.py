@@ -526,3 +526,24 @@ def test_seed_database_synchronizes_existing_admin_role_permissions(db_session):
     assert len(admin_perm_names) == len(set(admin_perm_names))
     assert "cloud_accounts:manage" in admin_perm_names
 
+
+
+@pytest.mark.parametrize("environment", ["production", " Production ", "staging"])
+def test_seed_keeps_production_users_separate_from_demo_accounts(db_session, monkeypatch, environment):
+    from app.core.config import settings
+    from app.database.seed import seed_database
+
+    monkeypatch.setattr(settings, "ENVIRONMENT", environment)
+    seed_database(db_session)
+    assert db_session.query(User).count() == 0
+    viewer = db_session.query(Role).filter_by(name="VIEWER").one()
+    assert "read:accounts" in {permission.name for permission in viewer.permissions}
+    assert db_session.query(SecurityRule).count() > 0
+
+    user = User(username="analyst", email=settings.INITIAL_ADMIN_EMAIL, password_hash="existing-hash")
+    user.roles.append(viewer)
+    db_session.add(user)
+    db_session.commit()
+    seed_database(db_session)
+    assert db_session.query(User).one().password_hash == "existing-hash"
+    assert {role.name for role in user.roles} == {"VIEWER"}
